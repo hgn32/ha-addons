@@ -14,3 +14,9 @@ configuration:
   geoip_reload_nginx:
     name: 更新後に Nginx を再読み込み
     description: 有効にすると GeoIP データベース更新後に Nginx を自動的に再読み込みします。
+  log_rotate_schedule:
+    name: ログのローテーション スケジュール
+    description: /share/nginx/logs/*.log を圧縮ファイルに切り替えるスケジュール（cron 形式・UTC）。空にするとローテーションしません。
+  log_retention_days:
+    name: ログの保存日数
+    description: ローテーションのたびに、この日数より古い圧縮済みログを消します。

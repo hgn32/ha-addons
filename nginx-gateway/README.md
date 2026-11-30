@@ -49,6 +49,8 @@ Alpine のパッケージは更新が遅れ、nginx.org の公式パッケージ
 | `geoip_license_key` | password | （空） | MaxMind ライセンスキー（マスク表示） |
 | `geoip_update_schedule` | str | `0 18 * * *` | GeoIP DB の自動更新スケジュール（cron 式・**UTC**）。空にすると定期更新を無効化 |
 | `geoip_reload_nginx` | bool | `true` | 定期更新が成功したとき `nginx -s reload` で新 DB を反映するか |
+| `log_rotate_schedule` | str | `0 15 * * *` | `/share/nginx/logs/*.log` をローテーションするスケジュール（cron 式・**UTC**。既定は毎日 00:00 JST）。空にするとローテーションしない |
+| `log_retention_days` | int | `14` | この日数より古い圧縮済みログ（`*.log.*.gz`）をローテーションのときに消す |
 
 GeoIP 機能を使うには `geoip_account_id` と `geoip_license_key` の両方を設定してください（未設定なら GeoIP DB は取得されません）。
 
@@ -58,6 +60,15 @@ GeoIP 機能を使うには `geoip_account_id` と `geoip_license_key` の両方
 > - 設定を変更した場合は**アドオンの再起動**で反映されます（スケジュールは起動時に登録されるため）。
 > - `geoip_reload_nginx` を `false` にすると DB は更新されますが nginx には即時反映されず、次回の nginx／アドオン再起動時に反映されます。
 > - 更新の実行ログはアドオンの **ログ** タブに `[geoip-refresh] ...` として表示されます。
+
+### アクセスログのローテーション
+
+nginx の設定で `access_log /share/nginx/logs/<名前>.log ...;` のように `/share/nginx/logs/` 直下の `.log` に書くと、
+`log_rotate_schedule` ごとに `<名前>.log.<日時>.gz`（日時はコンテナのタイムゾーン）に切り替えて圧縮し、
+`log_retention_days` 日より古いものを消します。
+手順は nginx 公式の [Rotating Log-files](https://nginx.org/en/docs/control.html) どおり
+（名前を変える → `nginx -s reopen` → 開き直したあとで圧縮）で、nginx は止まりません。
+実行結果はアドオンの **ログ** タブに `[log-rotate] ...` として表示されます。
 
 ### GeoIP を使わないモード
 

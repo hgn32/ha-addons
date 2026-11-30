@@ -3,6 +3,13 @@ set -e
 
 mkdir -p /share/nginx
 
+# コンテナ本来のタイムゾーン（HA が渡す TZ）。下の GeoIP の処理が TZ=UTC を export する前に控えておき、
+# ログのローテーションで付けるファイル名の日時に使う
+LOCAL_TZ="${TZ:-}"
+
+# busybox crond に登録する行（GeoIP の定期更新・ログのローテーション）。最後にまとめて crond を起動する
+CRON_LINES=""
+
 if [ ! -f /share/nginx/nginx.conf ]; then
   bashio::log.error "/share/nginx/nginx.conf not found"
   exit 1
@@ -85,17 +92,102 @@ fi
 EOF
     chmod +x /usr/local/bin/geoip-refresh
 
-    # crontab を作成し crond をバックグラウンド起動（crond のログもアドオンログへ）
-    mkdir -p /etc/crontabs
-    echo "${SCHEDULE} /usr/local/bin/geoip-refresh" > /etc/crontabs/root
+    # crond への登録は下でまとめて行う
+    CRON_LINES+="${SCHEDULE} /usr/local/bin/geoip-refresh"$'\n'
     bashio::log.info "GeoIP update scheduled (UTC): '${SCHEDULE}', reload=${RELOAD}"
-    crond -b -c /etc/crontabs -L /proc/1/fd/1 \
-      || bashio::log.warning "failed to start crond; scheduled GeoIP updates disabled"
   else
     bashio::log.info "geoip_update_schedule is empty; scheduled GeoIP updates disabled"
   fi
 elif [ "${GEOIP_ENABLED}" = true ]; then
   bashio::log.warning "geoip_account_id/geoip_license_key 未設定のため GeoIP DB を取得しません（GeoIP 機能は無効）"
+fi
+
+# --- アクセスログのローテーション
+# /share/nginx/logs/*.log を log_rotate_schedule（cron 式・UTC）ごとに
+# <名前>.log.<日時>.gz へ切り替え、log_retention_days 日より古い .gz を消す。
+# 手順は nginx 公式の「Rotating Log-files」どおり: 名前を変える → master に USR1（nginx -s reopen）
+# → master と worker が開き直したあとで圧縮する。https://nginx.org/en/docs/control.html
+LOG_DIR=/share/nginx/logs
+LOG_ROTATE_SCHEDULE="0 15 * * *"   # 毎日 15:00 UTC = 00:00 JST
+if bashio::config.exists 'log_rotate_schedule'; then
+  LOG_ROTATE_SCHEDULE=$(bashio::config 'log_rotate_schedule')
+  if [ "${LOG_ROTATE_SCHEDULE}" = "null" ]; then
+    LOG_ROTATE_SCHEDULE=""
+  fi
+fi
+LOG_RETENTION_DAYS=14
+if bashio::config.has_value 'log_retention_days'; then
+  LOG_RETENTION_DAYS=$(bashio::config 'log_retention_days')
+fi
+
+if [ -n "${LOG_ROTATE_SCHEDULE}" ]; then
+  mkdir -p "${LOG_DIR}"
+  cat > /etc/log-rotate.env <<EOF
+LOG_DIR=${LOG_DIR}
+LOG_RETENTION_DAYS=${LOG_RETENTION_DAYS}
+LOG_TZ=${LOCAL_TZ}
+EOF
+
+  # ローテーション本体（出力は /proc/1/fd/1 = アドオンのログタブへ流す）
+  cat > /usr/local/bin/log-rotate <<'EOF'
+#!/usr/bin/env bash
+exec >> /proc/1/fd/1 2>&1
+. /etc/log-rotate.env
+# crond は UTC で動かしているので、ファイル名の日時はコンテナ本来のタイムゾーンで付ける
+if [ -n "${LOG_TZ}" ]; then
+  export TZ="${LOG_TZ}"
+fi
+ts() { date '+%F %T %Z'; }
+shopt -s nullglob
+
+STAMP=$(date '+%Y%m%d-%H%M%S')
+ROTATED=()
+for f in "${LOG_DIR}"/*.log; do
+  [ -s "${f}" ] || continue
+  if mv "${f}" "${f}.${STAMP}"; then
+    ROTATED+=("${f}.${STAMP}")
+  else
+    echo "[log-rotate] $(ts) failed to rename ${f}"
+  fi
+done
+
+if [ "${#ROTATED[@]}" -gt 0 ]; then
+  if /usr/sbin/nginx -s reopen; then
+    # master が開き直してから worker に開き直しを頼むので、少し待ってから圧縮する
+    sleep 5
+    for r in "${ROTATED[@]}"; do
+      if gzip -f "${r}"; then
+        echo "[log-rotate] $(ts) rotated ${r}.gz"
+      else
+        echo "[log-rotate] $(ts) failed to compress ${r}"
+      fi
+    done
+  else
+    # 開き直せていないと nginx は名前を変えたファイルに書き続けるため、圧縮しない
+    echo "[log-rotate] $(ts) nginx -s reopen failed; renamed files are left uncompressed"
+  fi
+fi
+
+# 保存期間を過ぎた圧縮済みログを消す
+find "${LOG_DIR}" -maxdepth 1 -type f -name '*.log.*.gz' -mtime +"${LOG_RETENTION_DAYS}" | while read -r old; do
+  rm -f "${old}" && echo "[log-rotate] $(ts) deleted ${old}"
+done
+EOF
+  chmod +x /usr/local/bin/log-rotate
+
+  CRON_LINES+="${LOG_ROTATE_SCHEDULE} /usr/local/bin/log-rotate"$'\n'
+  bashio::log.info "Log rotation scheduled (UTC): '${LOG_ROTATE_SCHEDULE}', ${LOG_DIR}/*.log, keep ${LOG_RETENTION_DAYS} days"
+else
+  bashio::log.info "log_rotate_schedule is empty; log rotation disabled"
+fi
+
+# crontab を作成し crond をバックグラウンド起動（crond のログもアドオンログへ）。
+# スケジュールは UTC で解釈する（nginx 本体のタイムゾーンは変えないよう、crond だけに TZ を渡す）
+if [ -n "${CRON_LINES}" ]; then
+  mkdir -p /etc/crontabs
+  printf '%s' "${CRON_LINES}" > /etc/crontabs/root
+  TZ=UTC crond -b -c /etc/crontabs -L /proc/1/fd/1 \
+    || bashio::log.warning "failed to start crond; scheduled GeoIP updates and log rotation disabled"
 fi
 
 bashio::log.info "version:"

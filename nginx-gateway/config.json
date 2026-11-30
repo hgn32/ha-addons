@@ -1,7 +1,7 @@
 {
   "name": "Nginx Gateway",
   "description": "Nginx Gateway",
-  "version": "0.10.8",
+  "version": "0.10.9",
   "slug": "nginx_gateway",
   "url": "https://yhc.jp",
   "init": false,
@@ -32,14 +32,18 @@
     "geoip_account_id": "",
     "geoip_license_key": "",
     "geoip_update_schedule": "0 18 * * *",
-    "geoip_reload_nginx": true
+    "geoip_reload_nginx": true,
+    "log_rotate_schedule": "0 15 * * *",
+    "log_retention_days": 14
   },
   "schema": {
     "geoip_enabled": "bool?",
     "geoip_account_id": "str?",
     "geoip_license_key": "password?",
     "geoip_update_schedule": "str?",
-    "geoip_reload_nginx": "bool?"
+    "geoip_reload_nginx": "bool?",
+    "log_rotate_schedule": "str?",
+    "log_retention_days": "int(1,3650)?"
   },
   "image": "ghcr.io/hgn32/nginx-gateway"
 }
