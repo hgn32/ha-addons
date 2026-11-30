@@ -14,3 +14,9 @@ configuration:
   geoip_reload_nginx:
     name: Reload Nginx After GeoIP Update
     description: If enabled, reloads Nginx automatically after a GeoIP database update.
+  log_rotate_schedule:
+    name: Log Rotation Schedule
+    description: Cron expression (UTC) for rotating /share/nginx/logs/*.log into compressed files. Empty disables rotation.
+  log_retention_days:
+    name: Log Retention Days
+    description: Compressed logs older than this many days are deleted at each rotation.
