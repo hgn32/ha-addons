@@ -2,73 +2,73 @@
   "claude-session-opener/claude-code": {
     "app_version": "0.6.2",
     "pending": true,
-    "seen_at": "2026-11-01",
-    "value": "2.1.316"
+    "seen_at": "2026-12-01",
+    "value": "2.1.333"
   },
   "claude-session-opener/ha-base": {
     "app_version": "0.6.2",
     "pending": true,
-    "seen_at": "2026-11-01",
-    "value": "sha256:f6b6afddb05fc459d4ebf3b99887035571bd90a0ca96237f9d90c8d25a3951e2"
+    "seen_at": "2026-12-01",
+    "value": "sha256:d4d8bc2b0b4b6158a2c8c863f2a4d20e84d98f829724bf34c3b165f8e3cee33f"
   },
   "claude-session-opener/node-base": {
     "app_version": "0.6.2",
     "pending": true,
-    "seen_at": "2026-11-01",
-    "value": "sha256:4b150b48b4116e2a22f2c39cc27025fbf4f153e2078fd3b14d159fdb5c7279da"
+    "seen_at": "2026-12-01",
+    "value": "sha256:be979e5523c76fa4d5ca4ebd3099078f220aa47ec39c48ad5b5df9314debd6eb"
   },
   "discord-cleanup/base-python": {
     "app_version": "0.8.2",
     "pending": true,
-    "seen_at": "2026-11-01",
-    "value": "sha256:e6d0458187f7180f303404a3a6bfb4a5a413410a1042b16fca33178cd3bd71f7"
+    "seen_at": "2026-12-01",
+    "value": "sha256:f2df308236e69c363fb9cb280d6785fc2dc2a9844c6b38c65ba013608fdffe01"
   },
   "iperf3-server/ha-base": {
     "app_version": "3.22.2",
-    "pending": false,
-    "seen_at": "2026-11-01",
-    "value": "sha256:f6b6afddb05fc459d4ebf3b99887035571bd90a0ca96237f9d90c8d25a3951e2"
+    "pending": true,
+    "seen_at": "2026-12-01",
+    "value": "sha256:d4d8bc2b0b4b6158a2c8c863f2a4d20e84d98f829724bf34c3b165f8e3cee33f"
   },
   "nginx-gateway/ha-base": {
-    "app_version": "0.10.7",
+    "app_version": "0.10.9",
     "pending": true,
-    "seen_at": "2026-11-01",
-    "value": "sha256:880016115f356afc814398e17ba68a7ee66dfc1b4eaef09755ea2c9fa18ea481"
+    "seen_at": "2026-12-01",
+    "value": "sha256:5021aac8a4b7f2a1397e23a9749dfe9f736463ffa471df6b200216c68d530fe6"
   },
   "nintendo-music-bridge/ha-base": {
     "app_version": "0.6.19",
-    "pending": false,
-    "seen_at": "2026-11-01",
-    "value": "sha256:d339b9c9d01d8164647de28e14383d5a5d24bc04d76ab1eb50a51d0b88978d46"
+    "pending": true,
+    "seen_at": "2026-12-01",
+    "value": "sha256:497e3f084a1f7746fee6058b5d9d1bed6b5b375aed187423302b4c08141ab599"
   },
   "stock-manager/node-base": {
     "app_version": "0.10.3",
     "pending": true,
-    "seen_at": "2026-11-01",
-    "value": "sha256:4b150b48b4116e2a22f2c39cc27025fbf4f153e2078fd3b14d159fdb5c7279da"
+    "seen_at": "2026-12-01",
+    "value": "sha256:be979e5523c76fa4d5ca4ebd3099078f220aa47ec39c48ad5b5df9314debd6eb"
   },
   "suwayomi-server/suwayomi-image": {
-    "app_version": "0.24",
+    "app_version": "0.25",
     "pending": true,
-    "seen_at": "2026-10-01",
-    "value": "sha256:1fac27c387dc2ea9949e1a01ad7f6d6de9d72d3988338a95476748e5c45c4582"
+    "seen_at": "2026-12-01",
+    "value": "sha256:7e25953e143c890417d1e69426281c6e8e470cca208b1cbdca684e8236c2bb13"
   },
   "voicevox/voicevox-image": {
     "app_version": "0.15",
     "pending": true,
-    "seen_at": "2026-11-01",
-    "value": "sha256:6c6c07dfebc34294b432864cfce4387738dfa840d3b1a2859e68486b2bd99807"
+    "seen_at": "2026-12-01",
+    "value": "sha256:5bab72a79a45f2ad899a531200042800e149670d3b2ad7a5a1d66e5671ddfd3b"
   },
   "vscode/claude-code": {
     "app_version": "6.0.4",
     "pending": true,
-    "seen_at": "2026-11-01",
-    "value": "2.1.316"
+    "seen_at": "2026-12-01",
+    "value": "2.1.333"
   },
   "wireguard-ui/ha-base": {
     "app_version": "0.9.8",
     "pending": true,
-    "seen_at": "2026-11-01",
-    "value": "sha256:f6b6afddb05fc459d4ebf3b99887035571bd90a0ca96237f9d90c8d25a3951e2"
+    "seen_at": "2026-12-01",
+    "value": "sha256:d4d8bc2b0b4b6158a2c8c863f2a4d20e84d98f829724bf34c3b165f8e3cee33f"
   }
 }
