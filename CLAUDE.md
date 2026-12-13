@@ -83,6 +83,25 @@
   通知されず、上流がそれより新しくなると自動で報告が再開する。**ユーザーが
   「これは上げない」と判断したら、黙って放置せず hold に書いて残すこと**
 
+## nginx-gateway の nginx の自動更新（12時間ごと）
+
+`nginx-gateway` の nginx は `.github/workflows/nginx-auto-release.yaml` が 12 時間ごとに
+上流の安定版（`.github/upstream-checks.yaml` の nginx-gateway/nginx の `tag_regex`）を見て、
+新しい版が出ていれば **署名確認 → Dockerfile・config.json・CHANGELOG 更新 → ビルドと起動の確認
+→ Builder で publish → main へ反映** まで自動で行う。結果は `nginx-auto-release` ラベルの Issue に出る。
+（ユーザーの許可を得て、この更新に限り上の「main へマージする前に自分でテストする」を
+ワークフローの確認（`.github/scripts/nginx_smoke_test.sh`）で代えている）
+
+- 署名を受け入れる鍵は `.github/nginx-signing-keys.asc` と `nginx_auto_release.sh` の `SIGNERS`。
+  一覧に無い鍵で署名された版は止まって Issue になる。鍵を足すときは nginx.org/en/pgp_keys.html と
+  鍵サーバーの両方で指紋を照合してから、両方に足すこと
+- 見送る版は手動のときと同じく `.github/upstream-checks.yaml` の nginx に `hold` を書く
+- 同じ版へ上げる作業を別ブランチでしている途中なら、自動更新は何もしない
+- Dockerfile の `NGINX_VERSION=` / `NGINX_SHA256=` / 署名者コメントの書き方を変えたら、
+  `nginx_auto_release.sh` も合わせて直すこと。nginx の設定のサンプル（`nginx-gateway/sample`）は
+  起動確認にそのまま使っているので、変えたら作業ブランチへの push で確認が通ることを見ること
+  （このワークフローは main 以外への push では動作確認だけを行う）
+
 ## 外部ツール・API の仕様は必ず一次情報で確認してから実装する
 
 - 上流の CLI・API・ライブラリの挙動を前提にコードを書くときは、**先に公式ドキュメントを

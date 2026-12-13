@@ -158,6 +158,7 @@ checks:
     kind: github_release
     repo: nginx/nginx
     # 安定版（偶数の 1.30.x）を追う。Alpine のパッケージは遅れるのでソースからビルドしている
+    # この tag_regex と hold は nginx-auto-release.yaml（12時間ごとの自動更新）も使う
     tag_regex: '^release-(1\.30\.\d+)$'
     pin:
       file: nginx-gateway/Dockerfile

@@ -1,0 +1,214 @@
+name: nginx auto release
+
+# nginx-gateway の nginx を上流の安定版に自動で追従させる。
+# 12時間ごとに nginx/nginx の安定版タグ（.github/upstream-checks.yaml の nginx-gateway/nginx の
+# tag_regex と hold）を見て、Dockerfile のピンより新しければ次を行う:
+#   1. nginx.org の tarball の PGP 署名を、.github/nginx-signing-keys.asc の鍵で確かめて SHA256 を固定する
+#      （一覧に無い鍵の署名なら止めて Issue で知らせる）
+#   2. Dockerfile・config.json（version の最後の数字 +1）・CHANGELOG.md（最新3件）を書き換える
+#   3. ランナーでイメージをビルドし、nginx-gateway/sample の設定で本番と同じ起動をして確かめる
+#      (.github/scripts/nginx_smoke_test.sh)
+#   4. auto/nginx-<版> ブランチへ push し、Builder をそのブランチで起動して ghcr に publish、成功を待つ
+#   5. main へ fast-forward で反映し（HA のストアに新しい版が出る）、ブランチを消す
+# 結果は nginx-auto-release ラベルの Issue で知らせる（成功は閉じた Issue、失敗は開いたままの Issue）。
+#
+# 同じ版へ上げる作業を別ブランチでやっている途中なら、何もしない（手作業と二重にリリースしない）。
+#
+# main 以外のブランチへ push したときは動作確認だけ行う（今のピンの署名とハッシュの照合、
+# 新しい版があればビルドと起動の確認まで）。push・publish・main への反映・Issue はしない。
+#
+# GITHUB_TOKEN で push しても他のワークフローは起動しないが、workflow_dispatch は起動する。
+# そのため Builder は workflow_dispatch で呼ぶ。
+# https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/trigger-a-workflow
+
+on:
+  schedule:
+    # 12時間ごと。毎時0分は混んで遅れやすいので避ける（02:23 / 14:23 UTC = 11:23 / 23:23 JST）
+    # https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule
+    - cron: "23 2,14 * * *"
+  workflow_dispatch:
+  push:
+    branches-ignore:
+      - main
+    paths:
+      - ".github/workflows/nginx-auto-release.yaml"
+      - ".github/scripts/nginx_auto_release.sh"
+      - ".github/scripts/nginx_smoke_test.sh"
+      - ".github/nginx-signing-keys.asc"
+
+permissions:
+  contents: write
+  actions: write
+  issues: write
+
+concurrency:
+  group: nginx-auto-release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Update nginx in nginx-gateway
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      LIVE: ${{ github.ref == 'refs/heads/main' }}
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v4
+
+      - name: Install dependencies
+        run: python3 -m pip install --quiet pyyaml awesomeversion
+
+      - name: Check the upstream stable release
+        id: check
+        run: .github/scripts/nginx_auto_release.sh check
+
+      - name: Verify the signature and hash of the current pin (dry run)
+        if: env.LIVE != 'true'
+        run: .github/scripts/nginx_auto_release.sh verify-pin
+
+      - name: Look for branches already updating to this version
+        id: busy
+        if: steps.check.outputs.update == 'true'
+        run: .github/scripts/nginx_auto_release.sh busy "${{ steps.check.outputs.latest }}"
+
+      - name: Decide
+        id: go
+        env:
+          UPDATE: ${{ steps.check.outputs.update }}
+          REASON: ${{ steps.check.outputs.reason }}
+          LATEST: ${{ steps.check.outputs.latest }}
+          BUSY: ${{ steps.busy.outputs.busy_branches }}
+        run: |
+          go=false
+          if [[ "${UPDATE}" != "true" ]]; then
+            echo "::notice::No update (${REASON})."
+          elif [[ -n "${BUSY}" && "${LIVE}" == "true" ]]; then
+            echo "::notice::nginx ${LATEST} is already being handled on: ${BUSY}. Skipping."
+          else
+            go=true
+          fi
+          echo "go=${go}" >> "$GITHUB_OUTPUT"
+
+      - name: Prepare the update
+        id: prep
+        if: steps.go.outputs.go == 'true'
+        run: .github/scripts/nginx_auto_release.sh prepare "${{ steps.check.outputs.latest }}"
+
+      - name: Show the change
+        if: steps.prep.outputs.published == 'true'
+        run: |
+          {
+            echo "### nginx ${{ steps.prep.outputs.old_version }} → ${{ steps.check.outputs.latest }} (nginx-gateway ${{ steps.prep.outputs.old_app }} → ${{ steps.prep.outputs.new_app }})"
+            echo
+            echo "Signed by ${{ steps.prep.outputs.signer }}"
+            echo
+            echo '```diff'
+            git diff
+            echo '```'
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Build the image
+        if: steps.prep.outputs.published == 'true'
+        run: docker build -t nginx-gateway:auto nginx-gateway
+
+      - name: Smoke test
+        if: steps.prep.outputs.published == 'true'
+        run: .github/scripts/nginx_smoke_test.sh nginx-gateway:auto "${{ steps.check.outputs.latest }}"
+
+      - name: Push the branch
+        id: push
+        if: steps.prep.outputs.published == 'true' && env.LIVE == 'true'
+        env:
+          LATEST: ${{ steps.check.outputs.latest }}
+          OLD: ${{ steps.prep.outputs.old_version }}
+          APP_VERSION: ${{ steps.prep.outputs.new_app }}
+          SIGNER: ${{ steps.prep.outputs.signer }}
+          SHA256: ${{ steps.prep.outputs.sha256 }}
+        run: |
+          set -euo pipefail
+          branch="auto/nginx-${LATEST}"
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git checkout -b "${branch}"
+          git commit -a -q \
+            -m "nginx-gateway: nginx を ${LATEST} に更新 (${APP_VERSION})" \
+            -m "nginx ${OLD} -> ${LATEST}。nginx-auto-release ワークフローによる自動更新。" \
+            -m "tarball の PGP 署名を ${SIGNER} の鍵で確認し、SHA256 ${SHA256} を固定。
+          ランナーでイメージをビルドし、sample 設定で起動して確認済み（nginx_smoke_test.sh）。
+          ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
+          # 前回の失敗で残ったブランチがあれば上書きする
+          git push --force origin "HEAD:refs/heads/${branch}"
+          echo "branch=${branch}" >> "$GITHUB_OUTPUT"
+
+      - name: Build and publish with Builder
+        if: steps.push.outputs.branch != ''
+        env:
+          BRANCH: ${{ steps.push.outputs.branch }}
+        run: |
+          set -euo pipefail
+          since=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+          gh workflow run builder.yaml --ref "${BRANCH}" -f app=nginx-gateway
+          run_id=""
+          for _ in $(seq 30); do
+            sleep 10
+            run_id=$(gh run list --workflow builder.yaml --branch "${BRANCH}" --event workflow_dispatch \
+              --limit 5 --json databaseId,createdAt \
+              --jq "[.[] | select(.createdAt >= \"${since}\")] | .[0].databaseId // empty")
+            [[ -n "${run_id}" ]] && break
+          done
+          [[ -n "${run_id}" ]] || { echo "::error::Builder run did not start"; exit 1; }
+          echo "Builder run: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${run_id}"
+          gh run watch "${run_id}" --exit-status --interval 30
+
+      - name: Merge into main
+        if: steps.push.outputs.branch != ''
+        env:
+          BRANCH: ${{ steps.push.outputs.branch }}
+        run: |
+          set -euo pipefail
+          # fast-forward だけ。途中で main が進んでいたら失敗させて Issue で知らせる
+          git push origin "HEAD:refs/heads/main"
+          git push origin --delete "${BRANCH}"
+
+      - name: Report success
+        if: steps.push.outputs.branch != '' && success()
+        env:
+          LATEST: ${{ steps.check.outputs.latest }}
+          OLD: ${{ steps.prep.outputs.old_version }}
+          APP_VERSION: ${{ steps.prep.outputs.new_app }}
+        run: |
+          set -euo pipefail
+          gh label create nginx-auto-release --color 1d76db \
+            --description "nginx の自動更新" >/dev/null 2>&1 || true
+          url=$(gh issue create --label nginx-auto-release \
+            --title "nginx-gateway ${APP_VERSION} をリリースした（nginx ${LATEST}）" \
+            --body "nginx を ${OLD} から ${LATEST} に自動で更新し、nginx-gateway ${APP_VERSION} として main に反映しました。
+          HA のアドオンストアで「更新を確認」すると出てきます。
+
+          - 変更点: https://nginx.org/en/CHANGES-${LATEST%.*}
+          - 脆弱性: https://nginx.org/en/security_advisories.html
+          - 実行ログ: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}")
+          gh issue close "${url}" --reason completed
+
+      - name: Report failure
+        if: failure() && env.LIVE == 'true'
+        env:
+          LATEST: ${{ steps.check.outputs.latest }}
+        run: |
+          gh label create nginx-auto-release --color 1d76db \
+            --description "nginx の自動更新" >/dev/null 2>&1 || true
+          body="nginx-gateway の nginx の自動更新（nginx ${LATEST:-?}）が途中で失敗しました。main には反映していません。
+          ログを見て原因を直してください。見送る版なら .github/upstream-checks.yaml の nginx に hold を書くと止まります。
+
+          ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
+          # 失敗が続いても Issue を増やさず、開いている失敗の Issue にコメントを足す
+          number=$(gh issue list --label nginx-auto-release --state open --limit 1 \
+            --json number --jq '.[0].number // empty')
+          if [[ -n "${number}" ]]; then
+            gh issue comment "${number}" --body "${body}"
+          else
+            gh issue create --label nginx-auto-release \
+              --title "nginx の自動更新が失敗した" --body "${body}"
+          fi
