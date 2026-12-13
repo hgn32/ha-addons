@@ -10,9 +10,10 @@ ARG BUILD_FROM=ghcr.io/home-assistant/base:latest
 
 FROM ${BUILD_FROM} AS nginx-build
 
-# 署名（nginx.org/keys/pluknet.key・Sergey Kandaurov）を確かめたうえでハッシュを固定する
-ENV NGINX_VERSION=1.30.7 \
-    NGINX_SHA256=2565b5c837050e958f70fb0f73c48e2bca4542ad349fd356f46fb0c72610bc6e \
+# 署名（nginx.org/keys/arut.key・Roman Arutyunyan）を確かめたうえでハッシュを固定する
+# 1.30.9 から安定版の署名者が pluknet（Sergey Kandaurov）から arut（Roman Arutyunyan）に変わった
+ENV NGINX_VERSION=1.30.9 \
+    NGINX_SHA256=ac9d2bdee6da1f98e12eedf25775048dab2ca2253a4979f54f0402eaaf414039 \
     NJS_VERSION=1.0.2 \
     NJS_COMMIT=72e6a980b9bf2a28ae2d568bbc3b6830a5d7c39e \
     GEOIP2_MODULE_VERSION=3.4 \
